@@ -41,6 +41,14 @@ export async function getCachedCatalog() {
     return { categories, products, customers };
 }
 
+export async function upsertCachedProduct(product) {
+    if (!product || product.id === undefined || product.id === null) {
+        return;
+    }
+
+    await posDb.products.put(clonePlain(product));
+}
+
 export async function queueOfflineTransaction(payload, receiptSnapshot) {
     const record = {
         client_uuid: payload.client_uuid,

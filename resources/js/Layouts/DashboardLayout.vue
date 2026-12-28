@@ -15,6 +15,7 @@ import {
     ShoppingCart,
     Store,
     User,
+    Users,
     X,
 } from 'lucide-vue-next';
 import BaseBadge from '../Components/UI/BaseBadge.vue';
@@ -58,6 +59,7 @@ const defaultNavGroups = [
             { label: 'Manajemen Stok', href: '/stocks', icon: ArrowLeftRight },
             { label: 'Buku Kasbon', href: '/debts', icon: BookOpen },
             { label: 'Laporan', href: '/reports', icon: BarChart3 },
+            { label: 'Pengguna & Akses', href: '/users', icon: Users },
         ],
     },
     {
@@ -71,6 +73,9 @@ const defaultNavGroups = [
 const resolvedNavGroups = computed(() => props.navGroups ?? defaultNavGroups);
 const currentUrl = computed(() => page.url.split('?')[0]);
 const authUser = computed(() => page.props.auth?.user ?? null);
+const dashboardRoleSubtitle = computed(() =>
+    authUser.value?.role === 'admin' ? 'Dashboard Admin' : 'Dashboard Owner',
+);
 const appInfo = computed(() => page.props.app ?? {});
 const timezoneLabel = computed(() => appInfo.value.timezone || 'Asia/Jayapura');
 
@@ -161,7 +166,7 @@ onBeforeUnmount(() => {
                     <p class="truncate text-[14px] font-semibold leading-tight text-[#0F172A]">
                         {{ appInfo.name || 'POS Kios' }}
                     </p>
-                    <p class="text-[11px] leading-tight text-[#64748B]">Dashboard Owner</p>
+                    <p class="text-[11px] leading-tight text-[#64748B]">{{ dashboardRoleSubtitle }}</p>
                 </div>
             </Link>
 
@@ -222,7 +227,7 @@ onBeforeUnmount(() => {
                     </span>
                     <div class="min-w-0 flex-1">
                         <p class="truncate text-[13px] font-medium text-[#0F172A]">{{ authUser.name }}</p>
-                        <p class="truncate text-[11px] capitalize text-[#64748B]">{{ authUser.role }}</p>
+                        <p class="truncate text-[11px] text-[#64748B]">{{ authUser.role_label || authUser.role }}</p>
                     </div>
                     <button
                         type="button"

@@ -1,9 +1,10 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Pencil, Plus, Search, Trash2, X } from 'lucide-vue-next';
+import { AlertCircle, Pencil, Plus, ScanBarcode, Search, Trash2, X } from 'lucide-vue-next';
 import DashboardLayout from '../../../Layouts/DashboardLayout.vue';
 import { BaseBadge, BaseButton, BaseInput, BaseModal, BaseTable } from '../../../Components/UI';
+import BarcodeScannerModal from '../../../Components/POS/BarcodeScannerModal.vue';
 import { formatRupiah } from '../../../utils/rupiah';
 
 const props = defineProps({
@@ -31,6 +32,12 @@ const stockStatus = ref(props.filters.stock_status || '');
 
 const formModalOpen = ref(false);
 const deleteModalOpen = ref(false);
+const scannerModalOpen = ref(false);
+const scannerTarget = ref('quick_create');
+const scannerUnitIndex = ref(-1);
+const barcodeNotice = ref('');
+const barcodeWarning = ref('');
+const lookupLoading = ref(false);
 const editingProduct = ref(null);
 const deletingProduct = ref(null);
 
@@ -115,6 +122,8 @@ function conversionUnitCount(product) {
 
 function openCreateModal() {
     editingProduct.value = null;
+    barcodeNotice.value = '';
+    barcodeWarning.value = '';
     form.reset();
     form.clearErrors();
     form.base_unit = 'pcs';
@@ -129,8 +138,109 @@ function openCreateModal() {
     formModalOpen.value = true;
 }
 
+function openScannerFor(target, unitIndex = -1) {
+    scannerTarget.value = target;
+    scannerUnitIndex.value = unitIndex;
+    scannerModalOpen.value = true;
+}
+
+function focusProductNameInput() {
+    nextTick(() => {
+        document.getElementById('product-name-input')?.focus?.();
+    });
+}
+
+async function lookupBarcodeApi(code) {
+    const response = await window.axios.get('/products/lookup-barcode', {
+        params: { barcode: code },
+        headers: { Accept: 'application/json' },
+    });
+
+    return response.data || { found: false };
+}
+
+async function checkBaseBarcode(rawCode = null) {
+    const code = String(rawCode ?? form.barcode ?? '').trim();
+    barcodeWarning.value = '';
+    barcodeNotice.value = '';
+
+    if (!code) {
+        return;
+    }
+
+    form.barcode = code;
+    lookupLoading.value = true;
+
+    try {
+        const data = await lookupBarcodeApi(code);
+
+        if (data.found && data.product) {
+            if (!editingProduct.value || data.product.id !== editingProduct.value.id) {
+                barcodeWarning.value = `Barcode sudah terdaftar pada produk "${data.product.name}" (${data.product.sku}).`;
+            }
+        } else {
+            if (!editingProduct.value && !form.sku && data.suggested_sku) {
+                form.sku = data.suggested_sku;
+            }
+            focusProductNameInput();
+        }
+    } catch {
+        focusProductNameInput();
+    } finally {
+        lookupLoading.value = false;
+    }
+}
+
+async function onScannerDecoded(code) {
+    const trimmed = String(code || '').trim();
+    if (!trimmed) {
+        return;
+    }
+
+    if (scannerTarget.value === 'search') {
+        search.value = trimmed;
+        applyFilters();
+        return;
+    }
+
+    if (scannerTarget.value === 'base') {
+        await checkBaseBarcode(trimmed);
+        return;
+    }
+
+    if (scannerTarget.value === 'unit' && scannerUnitIndex.value >= 0 && form.units[scannerUnitIndex.value]) {
+        form.units[scannerUnitIndex.value].barcode = trimmed;
+        return;
+    }
+
+    // Mode 'quick_create': cari apakah barcode sudah ada, lalu buka edit atau tambah baru.
+    lookupLoading.value = true;
+    try {
+        const data = await lookupBarcodeApi(trimmed);
+        if (data.found && data.product) {
+            openEditModal(data.product);
+            barcodeNotice.value = 'Barcode sudah terdaftar pada produk ini. Anda dapat langsung memperbarui datanya.';
+        } else {
+            openCreateModal();
+            form.barcode = trimmed;
+            if (data.suggested_sku) {
+                form.sku = data.suggested_sku;
+            }
+            focusProductNameInput();
+        }
+    } catch {
+        openCreateModal();
+        form.barcode = trimmed;
+        focusProductNameInput();
+    } finally {
+        lookupLoading.value = false;
+    }
+}
+
 function openEditModal(product) {
     editingProduct.value = product;
+    barcodeNotice.value = '';
+    barcodeWarning.value = '';
     form.clearErrors();
     form.name = product.name;
     form.sku = product.sku;
@@ -248,6 +358,10 @@ function confirmDelete() {
         subtitle="Kelola master produk, konversi multi-satuan, HPP, eceran, dan grosir"
     >
         <template #actions>
+            <BaseButton variant="outline" size="sm" @click="openScannerFor('quick_create')">
+                <ScanBarcode class="h-4 w-4 text-[#2563EB]" :stroke-width="1.5" aria-hidden="true" />
+                <span>Scan &amp; Tambah</span>
+            </BaseButton>
             <BaseButton variant="primary" size="sm" @click="openCreateModal">
                 <Plus class="h-4 w-4" :stroke-width="1.5" aria-hidden="true" />
                 <span>Tambah Produk</span>
@@ -264,27 +378,38 @@ function confirmDelete() {
             <template #toolbar>
                 <div class="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
                     <div class="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-                        <div class="w-full sm:w-64">
-                            <BaseInput
-                                v-model="search"
-                                type="search"
-                                placeholder="Cari nama, SKU, atau barcode..."
-                                aria-label="Cari produk"
+                        <div class="flex w-full items-center gap-1.5 sm:w-72">
+                            <div class="min-w-0 flex-1">
+                                <BaseInput
+                                    v-model="search"
+                                    type="search"
+                                    placeholder="Cari nama, SKU, atau barcode..."
+                                    aria-label="Cari produk"
+                                >
+                                    <template #leading>
+                                        <Search class="h-4 w-4" :stroke-width="1.5" aria-hidden="true" />
+                                    </template>
+                                    <template v-if="search" #trailing>
+                                        <button
+                                            type="button"
+                                            class="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#64748B] hover:bg-slate-100 hover:text-[#0F172A]"
+                                            aria-label="Hapus pencarian"
+                                            @click="search = ''"
+                                        >
+                                            <X class="h-3.5 w-3.5" :stroke-width="1.5" aria-hidden="true" />
+                                        </button>
+                                    </template>
+                                </BaseInput>
+                            </div>
+                            <button
+                                type="button"
+                                class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#2563EB] hover:bg-slate-50"
+                                aria-label="Scan barcode untuk mencari produk"
+                                title="Scan barcode untuk mencari"
+                                @click="openScannerFor('search')"
                             >
-                                <template #leading>
-                                    <Search class="h-4 w-4" :stroke-width="1.5" aria-hidden="true" />
-                                </template>
-                                <template v-if="search" #trailing>
-                                    <button
-                                        type="button"
-                                        class="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#64748B] hover:bg-slate-100 hover:text-[#0F172A]"
-                                        aria-label="Hapus pencarian"
-                                        @click="search = ''"
-                                    >
-                                        <X class="h-3.5 w-3.5" :stroke-width="1.5" aria-hidden="true" />
-                                    </button>
-                                </template>
-                            </BaseInput>
+                                <ScanBarcode class="h-4 w-4" :stroke-width="1.5" aria-hidden="true" />
+                            </button>
                         </div>
 
                         <select
@@ -436,9 +561,27 @@ function confirmDelete() {
             size="xl"
         >
             <form id="product-form" class="space-y-5" @submit.prevent="submitProduct">
+                <div
+                    v-if="barcodeNotice"
+                    role="status"
+                    class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-900"
+                >
+                    {{ barcodeNotice }}
+                </div>
+
+                <div
+                    v-if="barcodeWarning"
+                    role="alert"
+                    class="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900"
+                >
+                    <AlertCircle class="mt-0.5 h-4 w-4 shrink-0 text-amber-600" :stroke-width="1.5" aria-hidden="true" />
+                    <span>{{ barcodeWarning }}</span>
+                </div>
+
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div class="sm:col-span-2">
                         <BaseInput
+                            id="product-name-input"
                             v-model="form.name"
                             label="Nama Produk"
                             placeholder="Contoh: Indomie Goreng"
@@ -449,9 +592,9 @@ function confirmDelete() {
                     <BaseInput
                         v-model="form.sku"
                         label="SKU"
-                        placeholder="PRD-001"
+                        :placeholder="editingProduct ? 'PRD-001' : 'Otomatis jika kosong'"
                         :error="form.errors.sku"
-                        required
+                        :required="Boolean(editingProduct)"
                     />
                 </div>
 
@@ -486,12 +629,30 @@ function confirmDelete() {
                         <p v-if="form.errors.supplier_id" class="text-[12px] text-[#DC2626]">{{ form.errors.supplier_id }}</p>
                     </div>
 
-                    <BaseInput
-                        v-model="form.barcode"
-                        label="Barcode Satuan Dasar"
-                        placeholder="Opsional"
-                        :error="form.errors.barcode"
-                    />
+                    <div class="flex items-end gap-1.5">
+                        <div class="min-w-0 flex-1">
+                            <BaseInput
+                                v-model="form.barcode"
+                                label="Barcode Satuan Dasar"
+                                placeholder="Scan atau ketik"
+                                :error="form.errors.barcode"
+                                autocomplete="off"
+                                @keydown.enter.prevent="checkBaseBarcode()"
+                            />
+                        </div>
+                        <BaseButton
+                            type="button"
+                            variant="outline"
+                            size="md"
+                            class="shrink-0 px-2.5"
+                            :loading="lookupLoading"
+                            title="Scan barcode dengan kamera"
+                            @click="openScannerFor('base')"
+                        >
+                            <ScanBarcode class="h-4 w-4 text-[#2563EB]" :stroke-width="1.5" aria-hidden="true" />
+                            <span>Scan</span>
+                        </BaseButton>
+                    </div>
                 </div>
 
                 <div class="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
@@ -632,12 +793,25 @@ function confirmDelete() {
                                 :error="form.errors[`units.${idx}.conversion_factor`]"
                                 required
                             />
-                            <BaseInput
-                                v-model="unit.barcode"
-                                label="Barcode"
-                                placeholder="Opsional"
-                                :error="form.errors[`units.${idx}.barcode`]"
-                            />
+                            <div class="flex items-end gap-1">
+                                <div class="min-w-0 flex-1">
+                                    <BaseInput
+                                        v-model="unit.barcode"
+                                        label="Barcode"
+                                        placeholder="Opsional"
+                                        :error="form.errors[`units.${idx}.barcode`]"
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#2563EB] hover:bg-slate-50"
+                                    :aria-label="`Scan barcode satuan ${idx + 1}`"
+                                    title="Scan barcode satuan"
+                                    @click="openScannerFor('unit', idx)"
+                                >
+                                    <ScanBarcode class="h-4 w-4" :stroke-width="1.5" aria-hidden="true" />
+                                </button>
+                            </div>
                             <BaseInput
                                 v-model="unit.cost_price"
                                 label="HPP"
@@ -717,5 +891,14 @@ function confirmDelete() {
                 </BaseButton>
             </template>
         </BaseModal>
+
+        <BarcodeScannerModal
+            v-model:open="scannerModalOpen"
+            :title="scannerTarget === 'search' ? 'Scan Barcode untuk Cari' : 'Scan Barcode Produk'"
+            description="Arahkan kamera ke barcode barang."
+            :manual-submit-label="scannerTarget === 'search' ? 'Cari' : 'Gunakan'"
+            elevated
+            @decoded="onScannerDecoded"
+        />
     </DashboardLayout>
 </template>

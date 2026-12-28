@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { Html5Qrcode } from 'html5-qrcode';
 import { AlertCircle, Camera, RefreshCw } from 'lucide-vue-next';
 import { BaseButton, BaseInput, BaseModal } from '../UI';
@@ -9,35 +9,70 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    title: {
+        type: String,
+        default: 'Scan Barcode Kamera',
+    },
+    description: {
+        type: String,
+        default: 'Arahkan kamera belakang HP ke barcode produk.',
+    },
+    manualSubmitLabel: {
+        type: String,
+        default: 'Cari',
+    },
+    manualPlaceholder: {
+        type: String,
+        default: 'Ketik atau scan barcode lalu tekan Enter',
+    },
+    elevated: {
+        type: Boolean,
+        default: true,
+    },
 });
 
 const emit = defineEmits(['update:open', 'decoded']);
 
-const readerId = 'pos-barcode-reader';
+const readerId = `barcode-reader-${useId()}`;
 const errorMessage = ref('');
 const isStarting = ref(false);
 const manualCode = ref('');
 let scanner = null;
 let hasDecoded = false;
+let startToken = 0;
+
+function createScannerInstance(elementId) {
+    try {
+        return new Html5Qrcode(elementId, {
+            experimentalFeatures: {
+                useBarCodeDetectorIfSupported: true,
+            },
+        });
+    } catch {
+        return new Html5Qrcode(elementId);
+    }
+}
 
 async function stopScanner() {
-    if (!scanner) {
+    const activeScanner = scanner;
+    scanner = null;
+
+    if (!activeScanner) {
         return;
     }
 
     try {
-        if (scanner.isScanning) {
-            await scanner.stop();
+        if (activeScanner.isScanning) {
+            await activeScanner.stop();
         }
-        await scanner.clear();
+        await activeScanner.clear();
     } catch {
-        // Ignore teardown errors when camera stream is already released.
-    } finally {
-        scanner = null;
+        // Abaikan error saat stream kamera sudah ditutup oleh browser.
     }
 }
 
 async function startScanner() {
+    const currentToken = ++startToken;
     errorMessage.value = '';
     hasDecoded = false;
     isStarting.value = true;
@@ -45,22 +80,32 @@ async function startScanner() {
     await stopScanner();
     await nextTick();
 
+    if (currentToken !== startToken || !props.open) {
+        isStarting.value = false;
+        return;
+    }
+
     if (!document.getElementById(readerId)) {
         isStarting.value = false;
         return;
     }
 
+    const instance = createScannerInstance(readerId);
+    scanner = instance;
+
     try {
-        scanner = new Html5Qrcode(readerId);
-        await scanner.start(
+        await instance.start(
             { facingMode: 'environment' },
             {
                 fps: 10,
-                qrbox: { width: 240, height: 140 },
+                qrbox: (viewfinderWidth, viewfinderHeight) => ({
+                    width: Math.min(260, Math.floor(viewfinderWidth * 0.85)),
+                    height: Math.min(130, Math.floor(viewfinderHeight * 0.5)),
+                }),
                 aspectRatio: 1.5,
             },
             async (decodedText) => {
-                if (hasDecoded || !decodedText) {
+                if (hasDecoded || !decodedText || currentToken !== startToken) {
                     return;
                 }
 
@@ -70,18 +115,29 @@ async function startScanner() {
                 emit('update:open', false);
             },
             () => {
-                // Ignore per-frame decode misses.
+                // Abaikan kegagalan deteksi per frame.
             },
         );
+
+        if (currentToken !== startToken || !props.open) {
+            await stopScanner();
+        }
     } catch (error) {
+        if (currentToken !== startToken) {
+            return;
+        }
+
         const message = String(error?.message || '');
         if (message.toLowerCase().includes('permission') || message.toLowerCase().includes('denied')) {
-            errorMessage.value = 'Izin kamera ditolak. Aktifkan izin kamera pada browser HP untuk memindai barcode.';
+            errorMessage.value = 'Izin kamera ditolak. Aktifkan izin kamera pada browser atau aplikasi untuk memindai barcode.';
         } else {
             errorMessage.value = 'Kamera tidak tersedia atau tidak dapat diakses. Gunakan scanner fisik atau ketik barcode di bawah.';
         }
+        await stopScanner();
     } finally {
-        isStarting.value = false;
+        if (currentToken === startToken) {
+            isStarting.value = false;
+        }
     }
 }
 
@@ -111,12 +167,15 @@ watch(
             manualCode.value = '';
             await startScanner();
         } else {
+            startToken++;
+            isStarting.value = false;
             await stopScanner();
         }
     },
 );
 
 onBeforeUnmount(() => {
+    startToken++;
     stopScanner();
 });
 </script>
@@ -124,9 +183,10 @@ onBeforeUnmount(() => {
 <template>
     <BaseModal
         :open="open"
-        title="Scan Barcode Kamera"
-        description="Arahkan kamera belakang HP ke barcode produk."
+        :title="title"
+        :description="description"
         size="md"
+        :elevated="elevated"
         @update:open="handleOpenUpdate"
     >
         <div class="space-y-4">
@@ -163,10 +223,10 @@ onBeforeUnmount(() => {
                 <BaseInput
                     v-model="manualCode"
                     label="Input Barcode Manual"
-                    placeholder="Ketik angka barcode lalu tekan Enter"
+                    :placeholder="manualPlaceholder"
                 />
                 <BaseButton type="submit" variant="secondary" size="md" class="min-h-[36px] shrink-0">
-                    Cari
+                    {{ manualSubmitLabel }}
                 </BaseButton>
             </form>
         </div>

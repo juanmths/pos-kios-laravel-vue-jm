@@ -10,7 +10,7 @@ class CheckoutRequest extends FormRequest
     {
         $user = $this->user();
 
-        return $user !== null && ($user->isOwner() || $user->isKasir());
+        return $user !== null && ($user->isAdminOrOwner() || $user->isKasir());
     }
 
     /**

@@ -9,6 +9,7 @@ import {
     Clock,
     LogOut,
     MessageCircle,
+    PackagePlus,
     Pause,
     Printer,
     RefreshCw,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-vue-next';
 import { BaseBadge, BaseButton, BaseInput, BaseModal } from '../../Components/UI';
 import BarcodeScannerModal from '../../Components/POS/BarcodeScannerModal.vue';
+import QuickAddProductModal from '../../Components/POS/QuickAddProductModal.vue';
 import ShiftModal from '../../Components/POS/ShiftModal.vue';
 import CartPanel from '../../Components/POS/CartPanel.vue';
 import PaymentModal from '../../Components/POS/PaymentModal.vue';
@@ -35,6 +37,7 @@ import {
     getPendingTransactions,
     queueOfflineTransaction,
     removePendingTransactionById,
+    upsertCachedProduct,
 } from '../../db/posDb';
 import { syncPendingTransactions } from '../../utils/posSync';
 import {
@@ -73,6 +76,10 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    canAddProduct: {
+        type: Boolean,
+        default: false,
+    },
 });
 
 const searchInputRef = ref(null);
@@ -92,6 +99,11 @@ const receiptModalOpen = ref(false);
 const mobileCartOpen = ref(false);
 const printerModalOpen = ref(false);
 const offlineQueueModalOpen = ref(false);
+const quickAddModalOpen = ref(false);
+const quickAddInitialBarcode = ref('');
+const quickAddAutoScan = ref(false);
+const quickAddDefaultCart = ref(false);
+const unregisteredBarcode = ref('');
 
 const localCategories = ref([...props.categories]);
 const localProducts = ref([...props.products]);
@@ -125,7 +137,14 @@ function showToast(message, type = 'info') {
 
 function focusSearchInput() {
     nextTick(() => {
-        if (!shiftModalOpen.value && !scannerModalOpen.value && !paymentModalOpen.value && !heldModalOpen.value && !receiptModalOpen.value) {
+        if (
+            !shiftModalOpen.value
+            && !scannerModalOpen.value
+            && !paymentModalOpen.value
+            && !heldModalOpen.value
+            && !receiptModalOpen.value
+            && !quickAddModalOpen.value
+        ) {
             searchInputRef.value?.focus?.();
         }
     });
@@ -567,21 +586,92 @@ function handleBarcodeMatch(code) {
     return false;
 }
 
+function openQuickAddModal({ barcode = '', autoScan = false, defaultCart = false } = {}) {
+    if (!props.canAddProduct) {
+        return;
+    }
+
+    quickAddInitialBarcode.value = String(barcode || '').trim();
+    quickAddAutoScan.value = autoScan;
+    quickAddDefaultCart.value = defaultCart;
+    quickAddModalOpen.value = true;
+}
+
+function onQuickProductCreated({ product, addToCart }) {
+    if (!product) {
+        return;
+    }
+
+    const nextProducts = localProducts.value.filter((item) => item.id !== product.id);
+    nextProducts.push(product);
+    nextProducts.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'id'));
+    localProducts.value = nextProducts;
+
+    upsertCachedProduct(product).catch(() => {});
+
+    unregisteredBarcode.value = '';
+    searchQuery.value = '';
+
+    if (addToCart && Number(product.stock) > 0) {
+        addProductToCart(product);
+        showToast(`Produk "${product.name}" disimpan dan masuk keranjang.`, 'success');
+    } else {
+        showToast(`Produk "${product.name}" berhasil disimpan.`, 'success');
+    }
+
+    focusSearchInput();
+}
+
+function onUseExistingQuickProduct(product) {
+    if (!product) {
+        return;
+    }
+
+    const existing = localProducts.value.find((item) => item.id === product.id);
+    const target = existing || product;
+
+    if (!existing) {
+        const nextProducts = [...localProducts.value, product];
+        nextProducts.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'id'));
+        localProducts.value = nextProducts;
+        upsertCachedProduct(product).catch(() => {});
+    }
+
+    unregisteredBarcode.value = '';
+    searchQuery.value = '';
+    addProductToCart(target);
+    focusSearchInput();
+}
+
 function onSearchEnter() {
     const matched = handleBarcodeMatch(searchQuery.value);
     if (matched) {
+        unregisteredBarcode.value = '';
         searchQuery.value = '';
         focusSearchInput();
     } else if (searchQuery.value.trim() !== '') {
-        showToast(`Barcode atau SKU "${searchQuery.value.trim()}" tidak ditemukan.`, 'error');
+        const trimmed = searchQuery.value.trim();
+        if (props.canAddProduct) {
+            unregisteredBarcode.value = trimmed;
+            showToast(`Barcode atau SKU "${trimmed}" belum terdaftar.`, 'info');
+        } else {
+            showToast(`Barcode atau SKU "${trimmed}" tidak ditemukan.`, 'error');
+        }
     }
 }
 
 function onCameraDecoded(code) {
-    const matched = handleBarcodeMatch(code);
-    if (!matched) {
-        searchQuery.value = code;
-        showToast(`Barcode "${code}" tidak ditemukan.`, 'error');
+    const trimmed = String(code || '').trim();
+    const matched = handleBarcodeMatch(trimmed);
+    if (matched) {
+        unregisteredBarcode.value = '';
+    } else if (props.canAddProduct) {
+        searchQuery.value = trimmed;
+        unregisteredBarcode.value = trimmed;
+        showToast(`Barcode "${trimmed}" belum terdaftar.`, 'info');
+    } else {
+        searchQuery.value = trimmed;
+        showToast(`Barcode "${trimmed}" tidak ditemukan.`, 'error');
     }
     focusSearchInput();
 }
@@ -986,6 +1076,49 @@ function logout() {
                     <ScanBarcode class="h-5 w-5 text-[#2563EB]" :stroke-width="1.5" aria-hidden="true" />
                     <span class="hidden sm:inline">Scan Barcode</span>
                 </BaseButton>
+
+                <BaseButton
+                    v-if="canAddProduct"
+                    variant="primary"
+                    class="min-h-[48px] shrink-0 px-3 sm:px-4"
+                    aria-label="Tambah produk baru"
+                    title="Tambah Produk Baru"
+                    @click="openQuickAddModal({ autoScan: false, defaultCart: false })"
+                >
+                    <PackagePlus class="h-5 w-5" :stroke-width="1.5" aria-hidden="true" />
+                    <span class="hidden sm:inline">Tambah Produk</span>
+                </BaseButton>
+            </div>
+
+            <!-- Baris Pemberitahuan Barcode Belum Terdaftar -->
+            <div
+                v-if="canAddProduct && unregisteredBarcode"
+                role="status"
+                class="flex flex-wrap items-center justify-between gap-2 border-t border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-900 sm:px-4"
+            >
+                <div class="flex min-w-0 items-center gap-2">
+                    <AlertCircle class="h-4 w-4 shrink-0 text-[#2563EB]" :stroke-width="1.5" aria-hidden="true" />
+                    <span class="truncate">
+                        Barcode <span class="pos-num font-semibold">{{ unregisteredBarcode }}</span> belum terdaftar.
+                    </span>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                    <BaseButton
+                        variant="primary"
+                        size="sm"
+                        @click="openQuickAddModal({ barcode: unregisteredBarcode, defaultCart: true })"
+                    >
+                        Tambah Produk Ini
+                    </BaseButton>
+                    <button
+                        type="button"
+                        class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-blue-700 hover:bg-blue-100"
+                        aria-label="Tutup pemberitahuan barcode"
+                        @click="unregisteredBarcode = ''"
+                    >
+                        <X class="h-4 w-4" :stroke-width="1.5" aria-hidden="true" />
+                    </button>
+                </div>
             </div>
         </header>
 
@@ -1441,6 +1574,18 @@ function logout() {
 
         <!-- Modals Pendukung -->
         <BarcodeScannerModal v-model:open="scannerModalOpen" @decoded="onCameraDecoded" />
+        <QuickAddProductModal
+            v-if="canAddProduct"
+            v-model:open="quickAddModalOpen"
+            :categories="localCategories"
+            :initial-barcode="quickAddInitialBarcode"
+            :is-online="isOnline"
+            :show-add-to-cart-option="true"
+            :default-add-to-cart="quickAddDefaultCart"
+            :auto-open-scanner="quickAddAutoScan"
+            @created="onQuickProductCreated"
+            @use-existing="onUseExistingQuickProduct"
+        />
         <ShiftModal v-model:open="shiftModalOpen" :active-shift="activeShift" />
         <PrinterModal v-model:open="printerModalOpen" @status-change="(s) => { printerState = s; paperWidth = s.paperWidth; }" />
         <OfflineQueueModal

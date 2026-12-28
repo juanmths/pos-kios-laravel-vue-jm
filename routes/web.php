@@ -7,6 +7,7 @@ use App\Http\Controllers\Owner\DebtController;
 use App\Http\Controllers\Owner\ProductController;
 use App\Http\Controllers\Owner\ReportController;
 use App\Http\Controllers\Owner\StockController;
+use App\Http\Controllers\Owner\UserController;
 use App\Http\Controllers\PosController;
 use App\Models\Category;
 use App\Models\Customer;
@@ -62,7 +63,7 @@ Route::get('/', function (Request $request) {
         ]);
 
     return Inertia::render('Welcome', [
-        'canAccessDashboard' => (bool) $request->user()?->isOwner(),
+        'canAccessDashboard' => (bool) $request->user()?->isAdminOrOwner(),
         'summary' => [
             'categories' => Category::count(),
             'products' => Product::count(),
@@ -103,16 +104,18 @@ Route::get('/sw.js', function () {
     ]);
 });
 
-Route::middleware(['auth', 'role:owner,kasir'])->group(function () {
+Route::middleware(['auth', 'role:owner,admin,kasir'])->group(function () {
     Route::get('/pos', [PosController::class, 'index'])->name('pos.index');
     Route::post('/pos/checkout', [PosController::class, 'checkout'])->name('pos.checkout');
     Route::post('/pos/shift/open', [PosController::class, 'openShift'])->name('pos.shift.open');
     Route::post('/pos/shift/cash-movement', [PosController::class, 'cashMovement'])->name('pos.shift.cash');
     Route::post('/pos/shift/close', [PosController::class, 'closeShift'])->name('pos.shift.close');
+    Route::get('/products/lookup-barcode', [ProductController::class, 'lookupBarcode'])->name('products.lookup-barcode');
+    Route::post('/pos/products', [PosController::class, 'storeProduct'])->name('pos.products.store');
     Route::post('/api/sync-transactions', [PosSyncController::class, 'sync'])->name('api.sync-transactions');
 });
 
-Route::middleware(['auth', 'role:owner'])->group(function () {
+Route::middleware(['auth', 'role:owner,admin'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::get('/products', [ProductController::class, 'index'])->name('products.index');
@@ -128,4 +131,12 @@ Route::middleware(['auth', 'role:owner'])->group(function () {
     Route::post('/debts/{customer}/pay', [DebtController::class, 'pay'])->name('debts.pay');
 
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+
+    Route::get('/users', [UserController::class, 'index'])->name('users.index');
+    Route::post('/users', [UserController::class, 'store'])->name('users.store');
+    Route::put('/users/settings/kasir-add-product', [UserController::class, 'updateKasirAddProductSetting'])->name('users.settings.kasir-add-product');
+    Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
+    Route::patch('/users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle-active');
+    Route::patch('/users/{user}/toggle-add-product', [UserController::class, 'toggleAddProduct'])->name('users.toggle-add-product');
+    Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
 });

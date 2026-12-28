@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Owner;
 
 use App\Enums\TransactionStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Transaction;
@@ -136,6 +137,7 @@ class DashboardController extends Controller
             'dailySales' => $dailySales,
             'topProducts' => $topProducts,
             'lowStockProducts' => $lowStockProducts,
+            'categories' => Category::query()->active()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 }

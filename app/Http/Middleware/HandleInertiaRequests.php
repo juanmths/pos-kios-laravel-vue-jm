@@ -39,7 +39,12 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->name,
                     'username' => $user->username,
                     'email' => $user->email,
+                    'phone' => $user->phone,
                     'role' => $user->role?->value ?? $user->role,
+                    'role_label' => $user->role?->label() ?? (string) $user->role,
+                    'is_owner' => $user->isOwner(),
+                    'is_admin_or_owner' => $user->isAdminOrOwner(),
+                    'can_add_product' => $user->canAddProducts(),
                 ] : null,
             ],
             'app' => [

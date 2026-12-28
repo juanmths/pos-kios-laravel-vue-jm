@@ -26,6 +26,7 @@ class User extends Authenticatable
         'role',
         'phone',
         'is_active',
+        'can_add_product',
     ];
 
     /**
@@ -46,6 +47,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'role' => UserRole::class,
             'is_active' => 'boolean',
+            'can_add_product' => 'boolean',
         ];
     }
 
@@ -54,9 +56,32 @@ class User extends Authenticatable
         return $this->role === UserRole::Owner;
     }
 
+    public function isAdmin(): bool
+    {
+        return $this->role === UserRole::Admin;
+    }
+
+    public function isAdminOrOwner(): bool
+    {
+        return in_array($this->role, [UserRole::Owner, UserRole::Admin], true);
+    }
+
     public function isKasir(): bool
     {
         return $this->role === UserRole::Kasir;
+    }
+
+    public function canAddProducts(): bool
+    {
+        if ($this->is_active === false) {
+            return false;
+        }
+
+        if ($this->isAdminOrOwner()) {
+            return true;
+        }
+
+        return $this->isKasir() && (bool) $this->can_add_product;
     }
 
     public function hasRole(UserRole|string ...$roles): bool

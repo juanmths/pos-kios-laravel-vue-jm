@@ -1,3 +1,7 @@
+<script>
+const openModalStack = [];
+</script>
+
 <script setup>
 import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { X } from 'lucide-vue-next';
@@ -24,6 +28,10 @@ const props = defineProps({
         type: Boolean,
         default: true,
     },
+    elevated: {
+        type: Boolean,
+        default: false,
+    },
 });
 
 const emit = defineEmits(['update:open', 'close']);
@@ -39,6 +47,19 @@ const sizeClasses = {
     xl: 'max-w-4xl',
 };
 
+function pushToStack() {
+    if (!openModalStack.includes(titleId)) {
+        openModalStack.push(titleId);
+    }
+}
+
+function removeFromStack() {
+    const index = openModalStack.indexOf(titleId);
+    if (index !== -1) {
+        openModalStack.splice(index, 1);
+    }
+}
+
 function close() {
     if (!props.closeable) {
         return;
@@ -49,9 +70,15 @@ function close() {
 }
 
 function handleKeydown(event) {
-    if (event.key === 'Escape' && props.open) {
-        close();
+    if (event.key !== 'Escape' || !props.open) {
+        return;
     }
+
+    if (openModalStack[openModalStack.length - 1] !== titleId) {
+        return;
+    }
+
+    close();
 }
 
 watch(
@@ -63,13 +90,17 @@ watch(
 
         if (isOpen) {
             previousActiveElement = document.activeElement;
+            pushToStack();
             document.body.style.overflow = 'hidden';
             document.addEventListener('keydown', handleKeydown);
             await nextTick();
             panelRef.value?.focus();
         } else {
-            document.body.style.overflow = '';
+            removeFromStack();
             document.removeEventListener('keydown', handleKeydown);
+            if (openModalStack.length === 0) {
+                document.body.style.overflow = '';
+            }
             previousActiveElement?.focus?.();
             previousActiveElement = null;
         }
@@ -79,8 +110,11 @@ watch(
 
 onBeforeUnmount(() => {
     if (typeof window !== 'undefined') {
-        document.body.style.overflow = '';
+        removeFromStack();
         document.removeEventListener('keydown', handleKeydown);
+        if (openModalStack.length === 0) {
+            document.body.style.overflow = '';
+        }
     }
 });
 </script>
@@ -97,7 +131,10 @@ onBeforeUnmount(() => {
         >
             <div
                 v-if="open"
-                class="fixed inset-0 z-50 flex items-center justify-center p-4"
+                :class="[
+                    'fixed inset-0 flex items-center justify-center p-4',
+                    elevated ? 'z-[60]' : 'z-50',
+                ]"
             >
                 <div
                     class="fixed inset-0 bg-slate-900/40"

@@ -1,8 +1,10 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
+import { CheckCircle2, Plus, ScanBarcode, X } from 'lucide-vue-next';
 import DashboardLayout from '../../Layouts/DashboardLayout.vue';
 import { BaseBadge, BaseButton, BaseTable } from '../../Components/UI';
+import QuickAddProductModal from '../../Components/POS/QuickAddProductModal.vue';
 import { formatRupiah } from '../../utils/rupiah';
 
 const props = defineProps({
@@ -22,7 +24,28 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    categories: {
+        type: Array,
+        default: () => [],
+    },
 });
+
+const quickAddOpen = ref(false);
+const quickAddAutoScan = ref(false);
+const quickAddNotice = ref('');
+
+function openQuickAdd(autoScan = false) {
+    quickAddAutoScan.value = autoScan;
+    quickAddOpen.value = true;
+}
+
+function onQuickProductCreated({ product }) {
+    quickAddNotice.value = `Produk "${product.name}" berhasil disimpan.`;
+    router.reload({
+        only: ['metrics', 'lowStockProducts'],
+        preserveScroll: true,
+    });
+}
 
 const selectedDayIndex = ref(props.dailySales.length > 0 ? props.dailySales.length - 1 : -1);
 
@@ -67,6 +90,36 @@ const lowStockColumns = [
         title="Overview"
         subtitle="Ringkasan penjualan, laba kotor, stok menipis, dan kasbon aktif"
     >
+        <template #actions>
+            <BaseButton variant="outline" size="sm" @click="openQuickAdd(true)">
+                <ScanBarcode class="h-4 w-4 text-[#2563EB]" :stroke-width="1.5" aria-hidden="true" />
+                <span>Scan Produk</span>
+            </BaseButton>
+            <BaseButton variant="primary" size="sm" @click="openQuickAdd(false)">
+                <Plus class="h-4 w-4" :stroke-width="1.5" aria-hidden="true" />
+                <span>Tambah Produk</span>
+            </BaseButton>
+        </template>
+
+        <div
+            v-if="quickAddNotice"
+            role="status"
+            class="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[13px] text-emerald-800"
+        >
+            <div class="flex items-center gap-2">
+                <CheckCircle2 class="h-4 w-4 shrink-0 text-[#059669]" :stroke-width="1.5" aria-hidden="true" />
+                <span>{{ quickAddNotice }}</span>
+            </div>
+            <button
+                type="button"
+                class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-emerald-700 hover:bg-emerald-100"
+                aria-label="Tutup pemberitahuan"
+                @click="quickAddNotice = ''"
+            >
+                <X class="h-3.5 w-3.5" :stroke-width="1.5" aria-hidden="true" />
+            </button>
+        </div>
+
         <!-- 4 Kartu Metrik Ringkas -->
         <section
             aria-label="Metrik utama hari ini"
@@ -279,5 +332,13 @@ const lowStockColumns = [
                 </BaseTable>
             </div>
         </section>
+
+        <QuickAddProductModal
+            v-model:open="quickAddOpen"
+            :categories="categories"
+            :show-add-to-cart-option="false"
+            :auto-open-scanner="quickAddAutoScan"
+            @created="onQuickProductCreated"
+        />
     </DashboardLayout>
 </template>

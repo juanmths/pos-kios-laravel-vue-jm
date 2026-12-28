@@ -15,7 +15,7 @@ class AuthenticatedSessionController extends Controller
     public function create(Request $request): Response|RedirectResponse
     {
         if ($request->user()) {
-            return $request->user()->isOwner()
+            return $request->user()->isAdminOrOwner()
                 ? redirect()->route('dashboard')
                 : redirect()->route('pos.index');
         }
@@ -52,7 +52,7 @@ class AuthenticatedSessionController extends Controller
 
         $user = $request->user();
 
-        if ($user && $user->isOwner()) {
+        if ($user && $user->isAdminOrOwner()) {
             return redirect()->intended(route('dashboard'));
         }
 

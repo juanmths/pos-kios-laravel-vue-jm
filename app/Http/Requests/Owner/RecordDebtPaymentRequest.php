@@ -8,7 +8,7 @@ class RecordDebtPaymentRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isOwner() ?? false;
+        return $this->user()?->isAdminOrOwner() ?? false;
     }
 
     /**

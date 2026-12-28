@@ -9,12 +9,15 @@ use App\Http\Requests\Pos\CashMovementRequest;
 use App\Http\Requests\Pos\CheckoutRequest;
 use App\Http\Requests\Pos\CloseShiftRequest;
 use App\Http\Requests\Pos\OpenShiftRequest;
+use App\Http\Requests\Pos\QuickStoreProductRequest;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Services\ProductService;
 use App\Services\ShiftService;
 use App\Services\TransactionService;
 use App\Support\Rupiah;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -133,8 +136,23 @@ class PosController extends Controller
             'customers' => $customers,
             'activeShift' => $shiftPayload,
             'lastTransaction' => fn () => $request->session()->get('last_transaction'),
-            'canAccessDashboard' => $user->isOwner(),
+            'canAccessDashboard' => $user->isAdminOrOwner(),
+            'canAddProduct' => $user->canAddProducts(),
         ]);
+    }
+
+    public function storeProduct(QuickStoreProductRequest $request, ProductService $productService): JsonResponse|RedirectResponse
+    {
+        $product = $productService->createProduct($request->validated(), $request->user());
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => "Produk {$product->name} berhasil disimpan.",
+                'product' => $productService->formatForPos($product),
+            ], 201);
+        }
+
+        return back()->with('success', "Produk {$product->name} berhasil disimpan.");
     }
 
     public function checkout(CheckoutRequest $request, TransactionService $transactionService): RedirectResponse

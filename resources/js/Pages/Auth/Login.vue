@@ -29,7 +29,7 @@ function submit() {
                 </span>
                 <div>
                     <h1 class="text-[15px] font-semibold leading-tight text-[#0F172A]">POS Kios</h1>
-                    <p class="text-[12px] leading-tight text-[#64748B]">Masuk ke dashboard pemilik</p>
+                    <p class="text-[12px] leading-tight text-[#64748B]">Masuk ke aplikasi POS Kios</p>
                 </div>
             </div>
 
@@ -39,7 +39,7 @@ function submit() {
                     label="Username atau Email"
                     type="text"
                     autocomplete="username"
-                    placeholder="owner atau owner@poskios.test"
+                    placeholder="Masukkan username atau email"
                     :error="form.errors.login"
                     required
                 />

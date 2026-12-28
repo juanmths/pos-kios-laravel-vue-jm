@@ -10,7 +10,7 @@ class StoreProductRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isOwner() ?? false;
+        return $this->user()?->isAdminOrOwner() ?? false;
     }
 
     /**
@@ -20,13 +20,13 @@ class StoreProductRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:150'],
-            'sku' => ['required', 'string', 'max:50', 'unique:products,sku'],
-            'barcode' => ['nullable', 'string', 'max:64', 'unique:products,barcode'],
+            'sku' => ['nullable', 'string', 'max:50', 'unique:products,sku'],
+            'barcode' => ['nullable', 'string', 'max:64', 'unique:products,barcode', 'unique:product_units,barcode'],
             'category_id' => ['nullable', 'exists:categories,id'],
             'supplier_id' => ['nullable', 'exists:suppliers,id'],
             'base_unit' => ['required', 'string', 'max:30'],
             'initial_stock' => ['nullable', 'numeric', 'min:0'],
-            'min_stock' => ['required', 'numeric', 'min:0'],
+            'min_stock' => ['nullable', 'numeric', 'min:0'],
             'cost_price' => ['required', 'numeric', 'min:0'],
             'retail_price' => ['required', 'numeric', 'min:0'],
             'wholesale_price' => ['nullable', 'numeric', 'min:0'],
