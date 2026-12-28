@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">POS Kios</string>
+    <string name="title_activity_main">POS Kios</string>
+    <string name="package_name">id.poskios.app</string>
+    <string name="custom_url_scheme">id.poskios.app</string>
+</resources>

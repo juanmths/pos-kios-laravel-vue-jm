@@ -1,0 +1,15 @@
+{
+    "appId": "id.poskios.app",
+    "appName": "POS Kios",
+    "webDir": "public/capacitor-web",
+    "server": {
+        "url": "http://127.0.0.1:8001/pos",
+        "androidScheme": "http",
+        "cleartext": true
+    },
+    "android": {
+        "allowMixedContent": false,
+        "captureInput": true,
+        "webContentsDebuggingEnabled": true
+    }
+}

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="id">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#2563EB">
+        <title>POS Kios</title>
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 20px;
+                background-color: #F8FAFC;
+                color: #0F172A;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                font-size: 14px;
+                line-height: 1.5;
+            }
+            .card {
+                width: 100%;
+                max-width: 380px;
+                background-color: #FFFFFF;
+                border: 1px solid #E2E8F0;
+                border-radius: 8px;
+                padding: 24px;
+            }
+            .brand {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                margin-bottom: 12px;
+                font-weight: 600;
+                font-size: 15px;
+                color: #2563EB;
+            }
+            h1 {
+                margin: 0 0 8px;
+                font-size: 17px;
+                font-weight: 600;
+                color: #0F172A;
+            }
+            p {
+                margin: 0 0 16px;
+                font-size: 13px;
+                color: #64748B;
+            }
+            code {
+                background-color: #F8FAFC;
+                border: 1px solid #E2E8F0;
+                border-radius: 4px;
+                padding: 1px 5px;
+                font-size: 12px;
+                color: #0F172A;
+            }
+            button {
+                width: 100%;
+                min-height: 44px;
+                border: none;
+                border-radius: 8px;
+                background-color: #2563EB;
+                color: #FFFFFF;
+                font-size: 14px;
+                font-weight: 600;
+                cursor: pointer;
+            }
+            button:active {
+                background-color: #1D4ED8;
+            }
+        </style>
+    </head>
+    <body>
+        <main class="card">
+            <div class="brand">POS Kios</div>
+            <h1>Server Belum Terhubung</h1>
+            <p>
+                Aplikasi mobile ini memuat antarmuka kasir dari server Laravel.
+                Pastikan properti <code>server.url</code> di <code>capacitor.config.json</code>
+                mengarah ke alamat server POS Kios yang aktif dan perangkat terhubung ke jaringan.
+            </p>
+            <button type="button" onclick="window.location.reload()">Muat Ulang</button>
+        </main>
+    </body>
+</html>
